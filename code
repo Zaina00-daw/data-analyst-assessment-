@@ -1,0 +1,89 @@
+import os
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import sqlite3
+
+# Set plotting style for clean visuals
+sns.set_theme(style="whitegrid")
+plt.rcParams['figure.figsize'] = (10, 6)
+
+# 1. LOAD DATA
+raw_data_path = 'RetailStoreProductSalesDataset.csv'
+cleaned_data_path = 'cleaned_dataset.csv'
+image_dir = 'images'
+
+if not os.path.exists(image_dir):
+    os.makedirs(image_dir)
+
+print("Loading dataset...")
+# FIXED: Converted to a raw string, added C: drive, and appended the filename
+df = pd.read_csv(r"C:\Users\adity\OneDrive\Desktop\RetailStoreProductSalesDataset.csv")
+
+# 2. DATA CLEANING & PREPROCESSING
+print("Cleaning data...")
+# Drop the redundant index column if present
+if 'Unnamed: 0' in df.columns:
+    df = df.drop(columns=['Unnamed: 0'])
+
+# Handle structural anomalies (e.g., negative promotional intensity or sentiment bounds)
+# Floor promotional intensity at 0 since negative intensity isn't business-logical
+df['promotion_intensity'] = df['promotion_intensity'].clip(lower=0)
+df['customer_sentiment'] = df['customer_sentiment'].clip(lower=0)
+
+# Save the cleaned dataset
+df.to_csv(cleaned_data_path, index=False)
+print(f"Cleaned dataset saved to {cleaned_data_path}")
+
+# 3. EXPLORATORY DATA ANALYSIS (EDA) & VISUALIZATIONS
+print("Generating visualizations...")
+
+# Chart 1: Correlation Heatmap
+plt.figure(figsize=(10, 8))
+correlation_matrix = df.corr()
+sns.heatmap(correlation_matrix, annot=True, cmap='coolwarm', fmt=".2f", linewidths=0.5)
+plt.title('Correlation Matrix of Retail Store Metrics', fontsize=14, pad=15)
+plt.tight_layout()
+plt.savefig(f'{image_dir}/chart1_correlation_heatmap.png', dpi=300)
+plt.close()
+
+# Chart 2: Footfall vs. Ad Spend Distribution (Jointplot)
+g = sns.jointplot(data=df, x='ad_spend', y='footfall', kind='hex', cmap='Blues')
+g.fig.suptitle('Relationship Dynamic: Advertising Spend vs. Customer Footfall', fontsize=12, y=1.02)
+plt.tight_layout()
+plt.savefig(f'{image_dir}/chart2_adspend_vs_footfall.png', dpi=300)
+plt.close()
+
+# Chart 3: Pricing Strategy Analysis (Distribution)
+plt.figure(figsize=(10, 5))
+sns.kdeplot(df['price'], label='Store Price', fill=True, alpha=0.5, color='crimson')
+sns.kdeplot(df['competitor_price'], label='Competitor Price', fill=True, alpha=0.5, color='gray')
+plt.title('Product Price Distribution vs. Competitor Benchmarks', fontsize=14)
+plt.xlabel('Price ($)')
+plt.ylabel('Density')
+plt.legend()
+plt.tight_layout()
+plt.savefig(f'{image_dir}/chart3_pricing_comparison.png', dpi=300)
+plt.close()
+print(f"All charts successfully saved to the '{image_dir}/' folder.")
+
+# 4. SQL DATABASE GENERATION (For testing queries locally)
+print("Setting up local SQLite database for SQL analysis verification...")
+conn = sqlite3.connect('retail_sales.db')
+df.to_sql('product_sales', conn, if_exists='replace', index=False)
+
+# Quick sample verification query
+verification_query = """
+SELECT 
+    AVG(price) AS avg_store_price, 
+    AVG(competitor_price) AS avg_competitor_price,
+    AVG(footfall) AS avg_daily_footfall
+FROM product_sales;
+"""
+sql_result = pd.read_sql_query(verification_query, conn)
+print("\n--- SQL Baseline Verification Results ---")
+print(sql_result.to_string(index=False))
+
+conn.close()
+print("\nExecution complete! You're ready to commit these files to GitHub.")
